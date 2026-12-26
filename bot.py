@@ -27,7 +27,9 @@ async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
     else:
         await update.message.reply_text("ارسل لي رؤياك تبدأ بـ رأيت...")
 
-if __name__ == "__main__":
+if __name__ == "__main__":  
+    import asyncio
+    asyncio.set_event_loop(asyncio.new_event_loop())
     threading.Thread(target=run_web, daemon=True).start()
     app = ApplicationBuilder().token(TOKEN).build()
     app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, handle_message))
