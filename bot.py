@@ -12,7 +12,8 @@ import os
 import logging
 from telegram import Update
 from telegram.ext import ApplicationBuilder, MessageHandler, filters, ContextTypes, CommandHandler
-from openai import OpenAI
+import json
+import urllib.request
 
 # ================= رؤيا باحث مفتوح - V3.1 =================
 SYSTEM_PROMPT = """
@@ -84,7 +85,14 @@ SYSTEM_PROMPT = """
 """
 
 TOKEN = os.getenv("TELEGRAM_TOKEN")
-client = OpenAI(api_key=os.getenv("OPENAI_API_KEY"))
+GEMINI_API_KEY = os.getenv("GEMINI_API_KEY")
+def ask_gemini(prompt):
+    url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key={GEMINI_API_KEY}"
+    data = json.dumps({"contents": [{"parts": [{"text": prompt}]}]}).encode()
+    req = urllib.request.Request(url, data=data, headers={"Content-Type": "application/json"})
+    with urllib.request.urlopen(req, timeout=30) as r:
+        j = json.loads(r.read().decode())
+    return j["candidates"][0]["content"]["parts"][0]["text"]
 
 logging.basicConfig(level=logging.INFO)
 
@@ -97,15 +105,8 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
 async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
     user_text = update.message.text
     try:
-        resp = client.chat.completions.create(
-            model="gpt-4o-mini",
-            messages=[
-                {"role": "system", "content": SYSTEM_PROMPT},
-                {"role": "user", "content": user_text}
-            ],
-            temperature=0.7
-        )
-        await update.message.reply_text(resp.choices[0].message.content)
+        reply = ask_gemini(SYSTEM_PROMPT + "\n\nUser: " + user_text)
+await update.message.reply_text(reply)
     except Exception as e:
         logging.error(e)
         await update.message.reply_text("صار خطأ، ارسل الرؤيا مرة ثانية.")
