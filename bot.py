@@ -106,10 +106,10 @@ async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
     user_text = update.message.text
     try:
         reply = ask_gemini(SYSTEM_PROMPT + "\n\nUser: " + user_text)
-await update.message.reply_text(reply)
+        await update.message.reply_text(reply)
     except Exception as e:
         logging.error(e)
-        await update.message.reply_text("صار خطأ، ارسل الرؤيا مرة ثانية.")
+        await update.message.reply_text("صار خطأ، حاول مرة ثانية")
 
 if __name__ == "__main__":
     app = ApplicationBuilder().token(TOKEN).build()
