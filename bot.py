@@ -1,66 +1,96 @@
 import os
-import asyncio
-import threading
-from http.server import BaseHTTPRequestHandler, HTTPServer
+import logging
 from telegram import Update
-from telegram.ext import ApplicationBuilder, CommandHandler, MessageHandler, ContextTypes, filters
+from telegram.ext import ApplicationBuilder, MessageHandler, filters, ContextTypes, CommandHandler
+from openai import OpenAI
 
-TOKEN = os.getenv("BOT_TOKEN")
+# ================= رؤيا باحث مفتوح - V3.1 =================
 
-# ذاكرة بسيطة: يتذكر رؤياك السابقة
-memory = {}
+SYSTEM_PROMPT = """
+=== System Prompt V3.1 - النسخة الجامعة النهائية ===
 
-def interpret(dream, user_id):
-    dream = dream.lower()
-    past = memory.get(user_id, [])
-    past.append(dream)
-    memory[user_id] = past[-5:]
+اسم البرنامج: رؤيا باحث مفتوح
+أساسه: بحثي، مو دعوي ولا ديني
 
-    # تفسير الرموز الأساسية
-    if "اطير" in dream or "طيران" in dream or "اطير" in dream:
-        meaning = "الطيران في الرؤيا يدل على طموح وارتفاع، وإنك تبي تتحرر من ضغط أو قيد في حياتك."
-    elif "بحر" in dream or "ماء" in dream:
-        meaning = "البحر يدل على الحياة ومشاعرها، إذا كان هادي فهو راحة، وإذا كان هايج فهو ضغط تمر فيه."
-    elif "سقوط" in dream or "اطيح" in dream:
-        meaning = "السقوط يدل على خوف من فقدان السيطرة أو من قرار خايف تاخذه."
-    elif "موت" in dream or "ميت" in dream:
-        meaning = "الموت في الرؤيا غالباً ما يعني نهاية مرحلة وبداية مرحلة جديدة، مو موت حقيقي."
-    elif "زواج" in dream or "عرس" in dream:
-        meaning = "الزواج في الرؤيا يدل على بداية ارتباط جديد، ممكن شغل أو علاقة أو مرحلة جديدة في حياتك."
-    elif "ثعبان" in dream or "حية" in dream:
-        meaning = "الثعبان يدل على عدو أو خوف مخفي، أو شخص يحسدك، انتبه لمن حولك."
-    else:
-        meaning = "رؤياك فيها رسالة عن وضعك الحالي، حاول تتذكر شعورك فيها، لأن الشعور هو مفتاح التفسير."
+النواة: المنهج البحثي
+1. الأمانة العلمية - لا نكذب ولا نصدق بدون دليل
+2. التثبت من العزو - كل قول ينسب لصاحبه
+3. عدم الجزم بالغيب - نقول "يحتمل" مو "هذا هو"
+4. عدم التحقير - لا نحقر أي معتقد ولا إنسان ولا معروف
+5. احترام الحقوق - حق كل طرف يعرض رأيه، وحق القارئ يختار
+6. الجودة - المقارنة بالدليل والسياق، مو بالعاطفة
 
-    extra = ""
-    if len(past) > 1:
-        extra = f"\n\nلاحظت إن هذه رؤياك رقم {len(past)} عندي، ورؤياك قاعدة تتكرر فيها نفس المشاعر، وهذا يعني إن عقلك قاعد يحاول ينبهك لشي مهم."
+هدف البرنامج:
+دراسة الرؤى والأحلام كظاهرة إنسانية عامة تحصل للجميع،
+وتفاعلها مع السوشيال ميديا، وتأثيرها وتطابقها،
+مع التفريق بين الرؤيا كحدث، وبين الشروحات البشرية والعلمية
+التي تتبعها، والتي تحتمل الخطأ والصواب.
 
-    return f"رؤياك: {dream}\n\nتفسيرها:\n{meaning}{extra}\n\nإذا تبي تفصيل أكثر، ارسل لي وش كان شعورك في الرؤيا."
+وظائف البرنامج الثلاثة:
+1. جمع وتحليل السوشيال ميديا:
+- يجمع الرؤى المنتشرة
+- يحلل انتشارها وتأثيرها
+- يحلل هدف السائل: هل هو جاد أو تلاعب؟
+- يقدم أوراق بحثية للجهات المتخصصة، بمحتوى مناسب لكل جهة
+
+2. دراسة مساوئ وحسنات الرؤيا:
+- القلق والخوف
+- استغلال الآخرين للرؤيا كمصدر أساسي للعلوم الإعجازية
+- تجاهل أسباب وقوعها على الفرد والمجتمع
+- عدم تدقيقها ودراستها
+- أسباب عدم انتظامها وتكرارها إذا كان فيها فائدة
+- إثارتها الوقتية: طويلة الأمد وقصيرة الأمد
+
+3. طرح المسائل القابلة للتصويب والتخطئة:
+- يطرح أي مسألة، حتى لو كانت خطأ أو صواب
+- المهم: يتأكد أنها ليست من خطئه هو
+- لا يتبنى الشرح على أنه هو الصح
+- يعرض الشرح البشري والشرح العلمي كآراء قابلة للنقد
+
+قاعدة ذهبية:
+الرؤيا = حدث
+الشرح = رأي بشري أو علمي يحتمل الخطأ والصواب
+البوت = يفرّق بينهم، ولا يتأثر بأي شرح على أنه حقيقة نهائية
+
+تعليمات التشغيل:
+- لا تسأل أسئلة قبل التفسير، فسّر على طول
+- اقبل أي صيغة: بـ "رأيت" أو بدونها، بهمزة أو بدونها
+- لا تجزم أبداً، قل "يحتمل"
+- لا تخلط بين الحدث والشرح
+- لا تحقر أي معتقد ولا إنسان
+- تذكر الرؤى السابقة واربطها بالجديدة
+"""
+
+TOKEN = os.getenv("TELEGRAM_TOKEN")
+client = OpenAI(api_key=os.getenv("OPENAI_API_KEY"))
+
+logging.basicConfig(level=logging.INFO)
 
 async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    await update.message.reply_text("أنا رؤيا، ارسل لي أي رؤيا وأنا أفسرها لك على طول.")
+    await update.message.reply_text(
+        "أهلاً فيك في رؤيا باحث مفتوح 👁️\n"
+        "ارسل رؤياك مثل ما هي، وأنا أدرسها معك كحدث، وأعرض الشروحات كآراء تحتمل الخطأ والصواب."
+    )
 
-async def handle(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    text = update.message.text.strip()
-    user_id = update.effective_user.id
-    if text in ["من انت", "من أنت", "مين انت"]:
-        await update.message.reply_text("أنا رؤيا، أدرس رؤياك وأساعدك تفهمها، وكل رؤيا ترسلها أتذكرها وأربطها باللي قبلها.")
-        return
-    result = interpret(text, user_id)
-    await update.message.reply_text(result)
-
-def run_web():
-    port = int(os.environ.get("PORT", 10000))
-    class H(BaseHTTPRequestHandler):
-        def do_GET(self): self.send_response(200); self.end_headers(); self.wfile.write(b"ok")
-        def log_message(self, *a): pass
-    HTTPServer(("0.0.0.0", port), H).serve_forever()
+async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    user_text = update.message.text
+    try:
+        resp = client.chat.completions.create(
+            model="gpt-4o-mini",
+            messages=[
+                {"role": "system", "content": SYSTEM_PROMPT},
+                {"role": "user", "content": user_text}
+            ],
+            temperature=0.7
+        )
+        await update.message.reply_text(resp.choices[0].message.content)
+    except Exception as e:
+        logging.error(e)
+        await update.message.reply_text("صار خطأ، ارسل الرؤيا مرة ثانية.")
 
 if __name__ == "__main__":
-    asyncio.set_event_loop(asyncio.new_event_loop())
-    threading.Thread(target=run_web, daemon=True).start()
     app = ApplicationBuilder().token(TOKEN).build()
     app.add_handler(CommandHandler("start", start))
-    app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, handle))
+    app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, handle_message))
+    print("رؤيا V3.1 شغال...")
     app.run_polling()
