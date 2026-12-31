@@ -1,7 +1,18 @@
 import os
+import threading
+from flask import Flask
 from telegram import Update
 from telegram.ext import ApplicationBuilder, MessageHandler, filters, ContextTypes
 from groq import Groq
+
+# Flask عشان Render ما يطفي
+app_web = Flask(__name__)
+@app_web.route('/')
+def home():
+    return "Bot is running"
+def run_web():
+    app_web.run(host="0.0.0.0", port=int(os.environ.get("PORT", 10000)))
+threading.Thread(target=run_web, daemon=True).start()
 
 client = Groq(api_key=os.environ.get("GROQ_API_KEY"))
 TOKEN = os.environ.get("TELEGRAM_TOKEN")
