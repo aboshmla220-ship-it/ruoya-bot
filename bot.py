@@ -32,8 +32,12 @@ def get_prompt():
         if r.status_code == 200:
             reader = csv.reader(io.StringIO(r.text))
             rows = list(reader)
-            if rows and rows[0] and rows[0][0].strip():
-                return rows[0][0].strip()
+            lines = []
+            for row in rows:
+                if row and row[0].strip():
+                    lines.append(row[0].strip())
+            if lines:
+                return "\n".join(lines)
     except:
         pass
     return FALLBACK_PROMPT
