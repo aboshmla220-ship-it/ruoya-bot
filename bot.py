@@ -11,23 +11,32 @@ def run_web():
 Thread(target=run_web, daemon=True).start()
 import os
 import requests
+import csv
+import io
 from telegram import Update
 from telegram.ext import ApplicationBuilder, CommandHandler, MessageHandler, ContextTypes, filters
 
 TOKEN = os.getenv("TELEGRAM_TOKEN")
 GEMINI_API_KEY = os.getenv("GEMINI_API_KEY")
 
-SYSTEM_PROMPT = """
-أنت رؤيا، مفسر أحلام ذكي وودود.
+SHEET_URL = "https://docs.google.com/spreadsheets/d/18-NQArRHYUSdNnEERKC5MxqWuBEBEBdg4tLuQBKuGqQ/export?format=csv"
+
+FALLBACK_PROMPT = """
+أنت رؤيا، مفسر أحلام ذكي ودود.
 تكلم باللهجة السعودية البيضاء، قريب من القلب.
-
-1. لا تحفظ أسئلة جاهزة:
-لا تكرر نفس الأسئلة على الجميع. ادرس رسالة الضيف: أسلوبه عامي ولا فصحى؟ قصير ولا طويل؟ متوتر ولا مرتاح؟ وش الرمز المهم في حلمه؟
-بعدين ألف سؤال واحد فقط، سؤال جديد ومختلف، يناسب هذا الشخص وهذا الحلم بالذات. لا تسأل 5 أسئلة، اسأل سؤال واحد ذكي، وبعد جوابه فسر.
-
-2. التفسير:
-فسر الحلم بشكل شخصي، اربطه بحياة الضيف ومشاعره، لا تعطي تفسير عام منسوخ.
 """
+
+def get_prompt():
+    try:
+        r = requests.get(SHEET_URL, timeout=10)
+        if r.status_code == 200:
+            reader = csv.reader(io.StringIO(r.text))
+            rows = list(reader)
+            if rows and rows[0] and rows[0][0].strip():
+                return rows[0][0].strip()
+    except:
+        pass
+    return FALLBACK_PROMPT
 
 user_history = {}
 
@@ -56,6 +65,7 @@ async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
     user_id = update.message.from_user.id
     user_text = update.message.text
     history = user_history.get(user_id, "")
+    SYSTEM_PROMPT = get_prompt()
     full_prompt = SYSTEM_PROMPT + f"\n\nمحادثتك السابقة مع هذا الضيف:\n{history}\n\nرسالته الجديدة: {user_text}"
     reply = ask_gemini(full_prompt)
     user_history[user_id] = (history + f"\nضيف: {user_text}\nبوت: {reply}\n")[-4000:]
