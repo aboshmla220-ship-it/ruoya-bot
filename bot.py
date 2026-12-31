@@ -119,7 +119,7 @@ def handle(m):
     context = build_context()
     try:
         res = client.chat.completions.create(
-            model="openai/gpt-oss-120b"
+            model="openai/gpt-oss-120b", 
             messages=[
                 {"role": "system", "content": prompt + context},
                 {"role": "user", "content": text}
