@@ -1,4 +1,5 @@
-pyTelegramBotAPI
+python-telegram-bot
 groq
 Flask
 requests
+python-dotenv
